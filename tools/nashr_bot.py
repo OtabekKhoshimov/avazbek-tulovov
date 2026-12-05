@@ -390,6 +390,32 @@ def main() -> None:
     if len(sys.argv) > 2 and sys.argv[1] == "refresh":
         refresh_image(sys.argv[2])
         return
+    if len(sys.argv) > 1 and sys.argv[1] == "reformat":
+        # Kanalda chiqqan (bot yuborgan) postlarning MATNINI yangi ko'rinishga o'tkazadi.
+        # Rasm va sana o'zgarmaydi; ustozning o'z postlari tahrirlanmaydi (bot ularni tahrirlay olmaydi).
+        git_sync()
+        site = load_site()
+        ok, skip = [], []
+        for slug, e in load_published().items():
+            mid = e.get("telegram")
+            post = find_post(slug)
+            if not (mid and post):
+                continue
+            image_url = B.card_url(site, slug)
+            article_url = f"{site['base_url'].rstrip('/')}/maqolalar/{slug}/"
+            kb = {"inline_keyboard": [[{"text": "Saytda o\u2018qish \u2192", "url": article_url}]]} if site.get("telegram_button", True) else {"inline_keyboard": []}
+            r = tg("editMessageText", chat_id=CHAT_ID, message_id=mid,
+                   text=telegram_text(post, site), parse_mode="HTML",
+                   link_preview_options={"url": image_url, "prefer_large_media": True,
+                                         "show_above_text": bool(site.get("image_above", True))},
+                   reply_markup=kb)
+            (ok if r else skip).append("\u2116%02d" % post["number"])
+            log(slug, mid, "yangilandi" if r else "o'zgarmadi")
+            time.sleep(3)
+        say("\u270d\ufe0f Matn ko\u2018rinishi yangilandi: " + (", ".join(ok) or "\u2014") +
+            (("\nO\u2018zgarmadi: " + ", ".join(skip)) if skip else ""))
+        return
+
     if len(sys.argv) > 1 and sys.argv[1] == "nobuttons":
         # bot yuborgan barcha kanal postlaridan inline tugmani olib tashlaydi
         git_sync()
