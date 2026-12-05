@@ -284,12 +284,14 @@ def make_og(site: dict, out_path: str) -> None:
 
 if __name__ == "__main__":
     sys.path.insert(0, os.path.join(ROOT, "tools"))
-    from build import load_posts, load_site  # noqa: E402
+    from build import has_image, load_posts, load_site  # noqa: E402
 
     site = load_site()
     force = "--force" in sys.argv
     os.makedirs(os.path.join(ROOT, "assets", "cards"), exist_ok=True)
     for p in load_posts():
+        if not has_image(p["slug"]):
+            continue
         out = os.path.join(ROOT, "assets", "cards", p["slug"] + ".jpg")
         ph = photo_for(p)
         stale = ph and os.path.exists(out) and os.path.getmtime(ph) > os.path.getmtime(out)

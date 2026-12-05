@@ -33,7 +33,7 @@ except ImportError:  # juda eski Python
     ZoneInfo = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build import (ROOT, build_site, card_url, file_version, load_posts,  # noqa: E402
+from build import (ROOT, build_site, card_url, file_version, has_image, load_posts,  # noqa: E402
                    load_published, load_site, plain_text, save_published, telegram_text)
 
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
@@ -118,7 +118,8 @@ def send_telegram(post: dict, site: dict, image_url: str, article_url: str, chat
         "chat_id": chat_id or CHAT_ID,
         "text": text,
         "parse_mode": "HTML",
-        "link_preview_options": json.dumps({"url": image_url, "prefer_large_media": True, "show_above_text": bool(site.get("image_above", True))}),
+        "link_preview_options": json.dumps({"url": image_url, "prefer_large_media": True, "show_above_text": bool(site.get("image_above", True))}
+                                           if image_url else {"is_disabled": True}),
     }
     if site.get("telegram_button", True):
         payload["reply_markup"] = json.dumps({"inline_keyboard": [[{"text": "Saytda o‘qish →", "url": article_url}]]})
@@ -153,9 +154,9 @@ def review_next() -> None:
         notify_group("📭 Navbat bo'sh: ertaga chiqadigan maqola yo'q. posts/ papkasiga yangi maqola qo'shing.")
         return
     base = site["base_url"].rstrip("/")
-    image_url = card_url(site, post["slug"])
+    image_url = card_url(site, post["slug"]) if has_image(post["slug"]) else ""
     article_url = f"{base}/maqolalar/{post['slug']}/"
-    if not wait_until_live(image_url, timeout=600, local_path=os.path.join(ROOT, "assets", "cards", post["slug"] + ".jpg")):
+    if image_url and not wait_until_live(image_url, timeout=600, local_path=os.path.join(ROOT, "assets", "cards", post["slug"] + ".jpg")):
         notify_group(f"⚠️ Ertangi post rasmi saytda topilmadi: {image_url}")
         sys.exit(1)
     header = f"🕘 Ertaga 09:00 da kanalga chiqadi · № {post['number']:02d}. Tuzatish bo'lsa shu yerga yozing."
@@ -252,9 +253,9 @@ def preview(chat_id: str) -> None:
     if not post:
         sys.exit("Navbatda maqola yo'q")
     base = site["base_url"].rstrip("/")
-    image_url = card_url(site, post["slug"])
+    image_url = card_url(site, post["slug"]) if has_image(post["slug"]) else ""
     article_url = f"{base}/maqolalar/{post['slug']}/"
-    if not wait_until_live(image_url, timeout=600, local_path=os.path.join(ROOT, "assets", "cards", post["slug"] + ".jpg")):
+    if image_url and not wait_until_live(image_url, timeout=600, local_path=os.path.join(ROOT, "assets", "cards", post["slug"] + ".jpg")):
         sys.exit(f"Rasm hali saytda yo'q: {image_url}")
     mid = send_telegram(post, site, image_url, article_url, chat_id=chat_id)
     log(f"✅ Namuna yuborildi (chat {chat_id}, xabar #{mid}): № {post['number']:02d} «{post['title']}»")
@@ -289,7 +290,7 @@ def main() -> None:
 
     # 1) Karta rasmi (yo'q bo'lsa yasaladi)
     card = os.path.join(ROOT, "assets", "cards", post["slug"] + ".jpg")
-    if not os.path.exists(card):
+    if has_image(post["slug"]) and not os.path.exists(card):
         from cards import make_card_auto, make_og
         make_card_auto(post, site, card)
         og = os.path.join(ROOT, "assets", "img", "og.jpg")
@@ -311,7 +312,7 @@ def main() -> None:
         commit_push(f"Yangi maqola: {post['title']}")
 
     base = site["base_url"].rstrip("/")
-    image_url = card_url(site, post["slug"])
+    image_url = card_url(site, post["slug"]) if has_image(post["slug"]) else ""
     article_url = f"{base}/maqolalar/{post['slug']}/"
 
     if DRY:
@@ -321,7 +322,7 @@ def main() -> None:
         return
 
     if PUSH:
-        if not wait_until_live(image_url, local_path=card) or not wait_until_live(article_url):
+        if (image_url and not wait_until_live(image_url, local_path=card)) or not wait_until_live(article_url):
             log("  Sayt o'z vaqtida ochilmadi; keyingi ishga tushishda qayta uriniladi")
             sys.exit(1)
 

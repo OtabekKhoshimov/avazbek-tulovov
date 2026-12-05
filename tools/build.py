@@ -40,6 +40,19 @@ def load_site() -> dict:
         return json.load(f)
 
 
+def load_no_image() -> set:
+    """Rasmsiz chiqadigan maqolalar ro'yxati (data/no_image.json)."""
+    path = os.path.join(ROOT, "data", "no_image.json")
+    if not os.path.exists(path):
+        return set()
+    with open(path, encoding="utf-8") as f:
+        return set(json.load(f))
+
+
+def has_image(slug: str) -> bool:
+    return slug not in load_no_image()
+
+
 def load_published() -> dict:
     path = os.path.join(ROOT, "data", "published.json")
     if not os.path.exists(path):
@@ -222,8 +235,13 @@ def meta_label(post: dict, lang: str, T: dict) -> str:
 
 def card_html(post: dict, lang: str, T: dict, root: str, href: str) -> str:
     p = localized(post, lang)
-    return render(tpl("card.html"), root=root, href=href, slug=p["slug"],
-                  ver=file_version(f"assets/cards/{p['slug']}-sm.jpg"),
+    if has_image(p["slug"]):
+        v = file_version(f"assets/cards/{p['slug']}-sm.jpg")
+        img = f'<img src="{root}assets/cards/{p["slug"]}-sm.jpg?v={v}" alt="" width="600" height="600" loading="lazy">'
+        cls = "card"
+    else:
+        img, cls = "", "card card-noimg"
+    return render(tpl("card.html"), cls=cls, href=href, img=img,
                   title=html.escape(p["title"]), excerpt=html.escape(p["excerpt"]), meta=meta_label(p, lang, T))
 
 
@@ -340,22 +358,29 @@ def build_site(all_posts: bool = False) -> None:
                 nav += f'<a class="pn pn-next" href="../{n["slug"]}/"><small>{T["next"]}</small>{html.escape(n["title"])}</a>'
             url = f"{base}/{pre}maqolalar/{p['slug']}/"
             notice = "" if L["translated"] else f'<p class="notice">{html.escape(T["untranslated"])}</p>'
+            if has_image(p["slug"]):
+                v = file_version(f"assets/cards/{p['slug']}.jpg")
+                figure = (f'<figure class="article-figure"><img src="{root}assets/cards/{p["slug"]}.jpg?v={v}"'
+                          f' alt="{html.escape(L["title"])}"></figure>')
+                og_img = f"assets/cards/{p['slug']}.jpg?v={v}"
+            else:
+                figure, og_img = "", "assets/img/og.jpg"
             art = render(tpl("article.html"), root=root, title=html.escape(L["title"]), quote=html.escape(L["quote"]),
-                         meta=meta_label(p, lang, T), body=body_html(L), notice=notice,
-                         slug=p["slug"], ver=file_version(f"assets/cards/{p['slug']}.jpg"),
+                         meta=meta_label(p, lang, T), body=body_html(L), notice=notice, figure=figure,
+                         slug=p["slug"],
                          url=html.escape(url), url_q=html.escape(url, quote=True),
                          tg_share=f"https://t.me/share/url?url={url}&text={html.escape(L['title'])}",
                          fb_share=f"https://www.facebook.com/sharer/sharer.php?u={url}",
                          channel=site["telegram_channel"], site_name=site["name"], nav=nav, **tvars(T))
             ld = json.dumps({"@context": "https://schema.org", "@type": "Article", "headline": L["title"],
                              "datePublished": p["date"], "author": {"@type": "Person", "name": site["name"]},
-                             "image": f"{base}/assets/cards/{p['slug']}.jpg", "mainEntityOfPage": url,
+                             "image": f"{base}/{og_img}", "mainEntityOfPage": url,
                              "inLanguage": lang}, ensure_ascii=False)
             extra = f'<meta property="og:type" content="article"><meta property="article:published_time" content="{p["date"]}">' \
                     f'<script type="application/ld+json">{ld}</script>'
             write(f"{pre}maqolalar/{p['slug']}/index.html",
                   page(layout, site, lang, T, depth, f"maqolalar/{p['slug']}/", f"{L['title']} — {site['name']}",
-                       L["quote"], f"assets/cards/{p['slug']}.jpg?v={file_version(f'assets/cards/{p[chr(115)+chr(108)+chr(117)+chr(103)]}.jpg')}", art, extra_head=extra, body_class="article-page"))
+                       L["quote"], og_img, art, extra_head=extra, body_class="article-page"))
             urls.append(url)
 
         # e'lon qilinmagan maqola papkalarini tozalash
@@ -369,6 +394,8 @@ def build_site(all_posts: bool = False) -> None:
     plan = planned_dates(posts, site, today)
     items = []
     for p in sorted(posts, key=lambda x: x["number"]):
+        if not has_image(p["slug"]):
+            continue
         if p["published"]:
             status = f"chiqqan: {uz_date(p['date'], 'uz', T)}"
         elif p["slug"] in plan:

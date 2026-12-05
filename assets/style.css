@@ -202,3 +202,7 @@ p { margin: 0 0 1em; }
 .lang-switch a:hover:not(.active) { color: var(--ink); }
 .notice { background: #fff8e6; border: 1px solid #f1dfae; color: #6b5313; border-radius: 12px; padding: 12px 16px; font-size: .92rem; margin: 0 0 24px; }
 @media (max-width: 720px) { .lang-switch a { padding: .3em .5em; } }
+
+/* Rasmsiz maqola kartochkasi */
+.card-noimg .card-body { padding-top: 26px; }
+.card-noimg { border-left: 4px solid var(--teal); }

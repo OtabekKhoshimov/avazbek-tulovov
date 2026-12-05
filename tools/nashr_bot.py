@@ -175,8 +175,18 @@ def wait_live(url: str, timeout: int = 600, local_path: str = "") -> bool:
     return False
 
 
+def preview_opts(image_url: str, site: dict) -> dict:
+    """Rasm bo'lsa — havola ko'rinishi, bo'lmasa — umuman rasmsiz."""
+    if not image_url:
+        return {"is_disabled": True}
+    return {"url": image_url, "prefer_large_media": True,
+            "show_above_text": bool(site.get("image_above", True))}
+
+
 def ensure_card_live(post: dict, site: dict) -> str:
     """Karta repo'da va saytda bo'lishini ta'minlaydi; rasm manzilini qaytaradi."""
+    if not B.has_image(post["slug"]):
+        return ""
     card = os.path.join(REPO, "assets", "cards", post["slug"] + ".jpg")
     photo_new = any(os.path.exists(os.path.join(REPO, "assets", "photos", post["slug"] + "." + e)) and
                     (not os.path.exists(card) or os.path.getmtime(os.path.join(REPO, "assets", "photos", post["slug"] + "." + e)) > os.path.getmtime(card))
@@ -217,7 +227,7 @@ def send_preview(key: str = "", note: str = "", auto: bool = False):
         if old:
             tg("deleteMessage", chat_id=GROUP, message_id=old)
         msg = tg("sendMessage", chat_id=GROUP, text=header + "\n\n" + telegram_text(post, site), parse_mode="HTML",
-                 link_preview_options={"url": image_url, "prefer_large_media": True, "show_above_text": bool(site.get("image_above", True))},
+                 link_preview_options=preview_opts(image_url, site),
                  reply_markup=kb)
         if msg:
             st = load_state()
@@ -245,7 +255,7 @@ def refresh_image(key: str) -> None:
             kb = {"inline_keyboard": [[{"text": "Saytda o‘qish →", "url": article_url}]]} if site.get("telegram_button", True) else {"inline_keyboard": []}
             res = tg("editMessageText", chat_id=CHAT_ID, message_id=entry["telegram"],
                      text=telegram_text(post, site), parse_mode="HTML",
-                     link_preview_options={"url": image_url, "prefer_large_media": True, "show_above_text": bool(site.get("image_above", True))},
+                     link_preview_options=preview_opts(image_url, site),
                      reply_markup=kb)
             if res:
                 say(f"🖼 № {post['number']:02d} kanaldagi rasmi yangilandi: https://t.me/{CHAT_ID.lstrip('@')}/{entry['telegram']}")
@@ -401,13 +411,12 @@ def main() -> None:
             post = find_post(slug)
             if not (mid and post):
                 continue
-            image_url = B.card_url(site, slug)
+            image_url = B.card_url(site, slug) if B.has_image(slug) else ""
             article_url = f"{site['base_url'].rstrip('/')}/maqolalar/{slug}/"
             kb = {"inline_keyboard": [[{"text": "Saytda o\u2018qish \u2192", "url": article_url}]]} if site.get("telegram_button", True) else {"inline_keyboard": []}
             r = tg("editMessageText", chat_id=CHAT_ID, message_id=mid,
                    text=telegram_text(post, site), parse_mode="HTML",
-                   link_preview_options={"url": image_url, "prefer_large_media": True,
-                                         "show_above_text": bool(site.get("image_above", True))},
+                   link_preview_options=preview_opts(image_url, site),
                    reply_markup=kb)
             (ok if r else skip).append("\u2116%02d" % post["number"])
             log(slug, mid, "yangilandi" if r else "o'zgarmadi")
