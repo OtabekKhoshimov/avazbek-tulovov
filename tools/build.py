@@ -109,9 +109,23 @@ def plain(line: str) -> str:
     return BOLD.sub(r"\1", line)
 
 
+def paragraphs(lines: list) -> list:
+    """Bo'sh qator bilan ajratilgan abzatslarni qaytaradi (har biri — qatorlar ro'yxati)."""
+    out, cur = [], []
+    for ln in lines:
+        if ln.strip():
+            cur.append(ln)
+        elif cur:
+            out.append(cur)
+            cur = []
+    if cur:
+        out.append(cur)
+    return out
+
+
 def telegram_text(post: dict, site: dict) -> str:
-    body = "\n".join(rich(l) for l in post["body"])
-    body = re.sub(r"\n{3,}", "\n\n", body)
+    # Abzats ichidagi gaplar bir qatorga qo'shiladi (ustozning xohishi), abzatslar bo'sh qator bilan ajraladi
+    body = "\n\n".join(" ".join(rich(l) for l in para) for para in paragraphs(post["body"]))
     parts = [f"<b>{html.escape(post['title'].upper())}</b>", body]
     if post["tags"] and site.get("telegram_hashtags", False):
         parts.append(" ".join(post["tags"]))
@@ -121,7 +135,7 @@ def telegram_text(post: dict, site: dict) -> str:
 
 
 def plain_text(post: dict, site: dict) -> str:
-    body = re.sub(r"\n{3,}", "\n\n", "\n".join(plain(l) for l in post["body"]))
+    body = "\n\n".join(" ".join(plain(l) for l in para) for para in paragraphs(post["body"]))
     parts = [post["title"].upper(), body]
     if post["tags"] and site.get("telegram_hashtags", False):
         parts.append(" ".join(post["tags"]))
@@ -197,7 +211,7 @@ def body_html(post: dict) -> str:
         if len(lines) == 1 and lines[0].startswith("«") and lines[0].endswith("»"):
             out.append(f"<p class=\"said\">{rich(lines[0])}</p>")
         else:
-            out.append("<p>" + "<br>\n".join(rich(l) for l in lines) + "</p>")
+            out.append("<p>" + " ".join(rich(l) for l in lines) + "</p>")
     return "\n".join(out)
 
 
